@@ -1,0 +1,47 @@
+rules_version = '2';
+// CWRVC Hub (project: awong-suite) — NO Firebase Authentication.
+// Login and user levels are checked inside the app. These rules cannot know who
+// is signed in, so they are open — but they still protect the ledger's integrity.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function periodClosed(p) {
+      return exists(/databases/$(database)/documents/os_periods/$(p))
+        && get(/databases/$(database)/documents/os_periods/$(p)).data.closed == true;
+    }
+
+    // users: profiles + salted password hashes; never deletable (disable instead)
+    match /users/{u} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+    match /app_roles/{id} {
+      allow read, write: if !(id in ['superadmin', 'admin']);
+    }
+
+    match /os_items/{id}             { allow read, write: if true; }
+    match /os_purchase_requests/{id} { allow read, create, update: if true; allow delete: if false; }
+    match /os_periods/{ym}           { allow read, write: if true; }
+    match /os_settings/{doc}         { allow read, write: if true; }
+    match /os_counters/{key}         { allow read, write: if true; }
+
+    // Asset Inventory Management — assets are never deleted (dispose instead); the activity log is append-only
+    match /fa_assets/{id} { allow read, create, update: if true; allow delete: if false; }
+    match /fa_events/{id} { allow read, create: if true; allow update, delete: if false; }
+
+    // Ledger: entries can be added and voided, never edited or deleted,
+    // and nothing can be posted or voided in a closed month.
+    match /os_transactions/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.type in ['DR', 'MRIS', 'ADJ', 'OPEN']
+        && request.resource.data.lines is list
+        && request.resource.data.lines.size() > 0
+        && request.resource.data.date.matches(request.resource.data.period + '-[0-9]{2}')
+        && !periodClosed(request.resource.data.period);
+      allow update: if !periodClosed(resource.data.period)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['voided', 'voidReason', 'voidedBy', 'voidedAt']);
+      allow delete: if false;
+    }
+  }
+}
