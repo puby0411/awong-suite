@@ -13,10 +13,10 @@ const DEFAULT_SETTINGS = {
   coverMonths:2,
   prPrefix:'ADM',
   sign:{
-    prepared:{name:'Eric Cruz',title:'IT Assistant'},
+    prepared:{name:'',title:''},
     reviewed:{name:'Antonio A. Wong Jr.',title:'Administrative Manager'},
-    checked:{name:'Solomon B. Padiz',title:'Asst. General Manager'},
-    approved:{name:'Antonio Cesar S. Fernando',title:'General Manager'}
+    checked:{name:'',title:''},
+    approved:{name:'',title:''}
   },
   branches:[{code:'HO',name:'Head Office',active:true},{code:'BIN',name:'Biñan',active:true},{code:'CLA',name:'Calauan',active:true},{code:'CAL',name:'Calamba',active:true},{code:'MOR',name:'Morong',active:true},{code:'ANT',name:'Antipolo',active:true},{code:'BAT',name:'Batia',active:true},{code:'CAY',name:'Caysio',active:true}],
   fa:{ // Asset Inventory Management — branch codes and categories from the CWRVC asset register
