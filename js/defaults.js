@@ -1,8 +1,8 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Default settings (company, lists, signatories, asset branches & categories)
 /* ===================== DEFAULTS ===================== */
 const DEFAULT_SETTINGS = {
-  hubName:'CWRVC Hub',
+  hubName:'CWRVC Suite',
   companyName:'Centennial Water Resource Venture Corporation',
   branchName:'Head Office',
   costCenter:'Administration Dept.',
@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS = {
     checked:{name:'Solomon B. Padiz',title:'Asst. General Manager'},
     approved:{name:'Antonio Cesar S. Fernando',title:'General Manager'}
   },
+  branches:[{code:'HO',name:'Head Office',active:true},{code:'BIN',name:'Biñan',active:true},{code:'CLA',name:'Calauan',active:true},{code:'CAL',name:'Calamba',active:true},{code:'MOR',name:'Morong',active:true},{code:'ANT',name:'Antipolo',active:true},{code:'BAT',name:'Batia',active:true},{code:'CAY',name:'Caysio',active:true}],
   fa:{ // Asset Inventory Management — branch codes and categories from the CWRVC asset register
     tagPrefix:'CWRVC-FA',
     branches:[['HO','Head Office'],['BIN','Biñan'],['CLA','Calauan'],['CAL','Calamba'],['MOR','Morong'],['ANT','Antipolo'],['BAT','Batia'],['CAY','Caysio']],

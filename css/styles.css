@@ -1,4 +1,4 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 :root{--bg:#f3f5f8;--card:#fff;--ink:#17212b;--muted:#64707d;--line:#e2e7ed;--brand:#0b6e8a;--brand-d:#095a71;--brand-l:#e6f3f7;--ok:#1d8f50;--ok-l:#e5f5ec;--warn:#a86b12;--warn-l:#fdf3e1;--bad:#c53030;--bad-l:#fdeaea;--r:10px;--sh:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08)}
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}

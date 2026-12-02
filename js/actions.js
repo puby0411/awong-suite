@@ -1,4 +1,4 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Button and form actions (supplies, users, levels, settings, import/export)
 /* ============================ 10) ACTIONS ============================ */
 const UIm={};
@@ -57,7 +57,8 @@ const ACT = {
     if(list('txns').some(t=>t.type==='DR'&&!t.voided&&t.refNo.trim().toLowerCase()===f.refNo.trim().toLowerCase()&&(t.supplier||'').toLowerCase()===f.supplier.trim().toLowerCase()))throw new Error('DR '+f.refNo+' from this supplier is already recorded');
     const pr=f.prId?DB.c.prs[f.prId]:null;
     const id=uid();
-    await BE.set('txns',id,{type:'DR',date:f.date,period:f.date.slice(0,7),refNo:f.refNo.trim(),supplier:f.supplier.trim(),invoiceNo:f.invoiceNo.trim(),prId:pr?.id||null,prNo:pr?.prNo||'',remarks:f.remarks.trim(),lines,total:r2(lines.reduce((a,l)=>a+l.qty*l.unitCost,0)),createdAt:Date.now(),createdBy:who()});
+    if(!singleBr())throw new Error('Choose one branch in the top bar first');
+    await BE.set('txns',id,{branch:singleBr(),type:'DR',date:f.date,period:f.date.slice(0,7),refNo:f.refNo.trim(),supplier:f.supplier.trim(),invoiceNo:f.invoiceNo.trim(),prId:pr?.id||null,prNo:pr?.prNo||'',remarks:f.remarks.trim(),lines,total:r2(lines.reduce((a,l)=>a+l.qty*l.unitCost,0)),createdAt:Date.now(),createdBy:who()});
     UI.f.dr=newDR();toast('Delivery '+f.refNo+' saved — stock updated');render();
   },
   async saveMRIS(){
@@ -67,9 +68,10 @@ const ACT = {
     const lines=Object.entries(agg).map(([itemId,qty])=>({itemId,qty}));
     if(!lines.length)throw new Error('Add at least one item with a quantity');
     for(const l of lines){const avail=Math.min(stockOf(l.itemId).qty,balanceAsOf(l.itemId,f.date));if(l.qty>avail+1e-9)throw new Error(`${DB.c.items[l.itemId].name}: only ${num(avail)} available${f.date<today()?' as of '+fmtDate(f.date):''}`)}
-    const y=f.date.slice(0,4);const n=await BE.nextNumber('MRIS-'+y);const refNo=`MRIS-${y}-${String(n).padStart(4,'0')}`;
+    if(!singleBr())throw new Error('Choose one branch in the top bar first');const bc=singleBr(),bp=bc===DEFAULT_BRANCH?'':bc+'-';
+    const y=f.date.slice(0,4);const n=await BE.nextNumber('MRIS-'+bp+y);const refNo=`MRIS-${bp}${y}-${String(n).padStart(4,'0')}`;
     const id=uid();
-    await BE.set('txns',id,{type:'MRIS',date:f.date,period:f.date.slice(0,7),refNo,dept:f.dept,requestedBy:f.requestedBy.trim(),purpose:f.purpose.trim(),lines,createdAt:Date.now(),createdBy:who()});
+    await BE.set('txns',id,{branch:bc,type:'MRIS',date:f.date,period:f.date.slice(0,7),refNo,dept:f.dept,requestedBy:f.requestedBy.trim(),purpose:f.purpose.trim(),lines,createdAt:Date.now(),createdBy:who()});
     UI.f.mris=newMRIS();render();
     openModal(`<h2>✅ ${refNo} saved</h2><p>${lines.length} item(s) issued to ${esc(f.dept)} and deducted from stock.</p><div class="row mt" style="justify-content:flex-end"><button class="btn" data-act="closeModal">Close</button><button class="btn pri" data-act="txPrint" data-id="${id}">🖨 Print MRIS</button></div>`);
   },
@@ -83,13 +85,14 @@ const ACT = {
   },
   async countPostGo(){
     const f=UI.f.count;const lines=[];for(const [id,c] of Object.entries(f.counts)){if(c===''||c==null||!DB.c.items[id])continue;const v=r4(+c-stockOf(id).qty);if(v)lines.push({itemId:id,qty:v})}
-    const y=f.date.slice(0,4);const n=await BE.nextNumber('ADJ-'+y);const refNo=`ADJ-${y}-${String(n).padStart(4,'0')}`;
-    await BE.set('txns',uid(),{type:'ADJ',date:f.date,period:f.date.slice(0,7),refNo,reason:f.reason.trim()||'Physical count',lines,createdAt:Date.now(),createdBy:who()});
+    if(!singleBr())throw new Error('Choose one branch in the top bar first');const bc=singleBr(),bp=bc===DEFAULT_BRANCH?'':bc+'-';
+    const y=f.date.slice(0,4);const n=await BE.nextNumber('ADJ-'+bp+y);const refNo=`ADJ-${bp}${y}-${String(n).padStart(4,'0')}`;
+    await BE.set('txns',uid(),{branch:bc,type:'ADJ',date:f.date,period:f.date.slice(0,7),refNo,reason:f.reason.trim()||'Physical count',lines,createdAt:Date.now(),createdBy:who()});
     UI.f.count.counts={};closeModal();toast(refNo+' posted');render();
   },
   countPrint(){
     const f=UI.f.count;const arr=activeItems().filter(i=>!f.category||i.category===f.category);
-    printDoc(pHead('PHYSICAL COUNT SHEET','Count date: '+longDate(f.date)+' · '+esc(DB.settings.branchName))+groupByCat(arr.map(it=>({it}))).map(([c,a])=>`<table><thead><tr><th colspan="6" style="text-align:left">${esc(c)}</th></tr><tr><th>No.</th><th>Code</th><th>Description</th><th>Unit</th><th>System Qty</th><th style="width:90px">Counted</th></tr></thead><tbody>${a.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.it.code)}</td><td>${esc(x.it.name)}</td><td>${esc(x.it.unit)}</td><td style="text-align:right">${num(stockOf(x.it.id).qty)}</td><td></td></tr>`).join('')}</tbody></table>`).join('')+signs([['Counted by',{}],['Witnessed by',{}],['Verified by',DB.settings.sign?.reviewed]]));
+    printDoc(pHead('PHYSICAL COUNT SHEET','Count date: '+longDate(f.date)+' · '+esc(curBrLabel()))+groupByCat(arr.map(it=>({it}))).map(([c,a])=>`<table><thead><tr><th colspan="6" style="text-align:left">${esc(c)}</th></tr><tr><th>No.</th><th>Code</th><th>Description</th><th>Unit</th><th>System Qty</th><th style="width:90px">Counted</th></tr></thead><tbody>${a.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.it.code)}</td><td>${esc(x.it.name)}</td><td>${esc(x.it.unit)}</td><td style="text-align:right">${num(stockOf(x.it.id).qty)}</td><td></td></tr>`).join('')}</tbody></table>`).join('')+signs([['Counted by',{}],['Witnessed by',{}],['Verified by',DB.settings.sign?.reviewed]]));
   },
   // transactions
   txView(el){txViewModal(el.dataset.id)},
@@ -117,7 +120,7 @@ const ACT = {
   repPrint(el){
     const sub=el.dataset.sub,ym=UI.f.rep.ym;const T0='FOR THE MONTH OF '+monthLabel(ym).toUpperCase();
     if(sub==='inventory'){const {rep,rows}=repRows();const T=sumRows(rows);
-      return printDoc(pHead(`INVENTORY OF OFFICE SUPPLIES & MATERIALS (${esc(DB.settings.branchName.toUpperCase())})`,T0)+`<p style="text-align:center">Beginning ${num(T.begA)} + Deliveries ${num(T.drA)} − Withdrawals ${num(T.isA)} ± Adjustments ${num(T.adjA)} = <b>Ending ${num(T.endA)}</b></p>`+invTable(rep,rows,UI.f.rep.daily)+stdSigns(),true,UI.f.rep.daily);}
+      return printDoc(pHead(`INVENTORY OF OFFICE SUPPLIES & MATERIALS (${esc(curBrLabel().toUpperCase())})`,T0)+`<p style="text-align:center">Beginning ${num(T.begA)} + Deliveries ${num(T.drA)} − Withdrawals ${num(T.isA)} ± Adjustments ${num(T.adjA)} = <b>Ending ${num(T.endA)}</b></p>`+invTable(rep,rows,UI.f.rep.daily)+stdSigns(),true,UI.f.rep.daily);}
     const tbl=$('main .tbl-wrap table')?.outerHTML||'';const sum=$('main .grid.g2 table')?.outerHTML||'';
     printDoc(pHead(sub==='dept'?'CONSUMPTION BY DEPARTMENT':'DELIVERIES REPORT',T0)+sum+tbl+stdSigns(),true);
   },
@@ -135,7 +138,8 @@ const ACT = {
   async prSave(form){
     const fd=new FormData(form);const date=fd.get('date')||today();const y=date.slice(0,4);const n=await BE.nextNumber('PR-'+y);
     const prNo=`${DB.settings.prPrefix}${y}-${String(n).padStart(3,'0')}`;const id=uid();
-    await BE.set('prs',id,{prNo,date,costCenter:fd.get('costCenter'),requestedBy:fd.get('requestedBy'),purpose:fd.get('purpose'),lines:UIm.prLines,status:'Open',createdAt:Date.now(),createdBy:who()});
+    if(!singleBr())throw new Error('Choose one branch in the top bar first');
+    await BE.set('prs',id,{branch:singleBr(),prNo,date,costCenter:fd.get('costCenter'),requestedBy:fd.get('requestedBy'),purpose:fd.get('purpose'),lines:UIm.prLines,status:'Open',createdAt:Date.now(),createdBy:who()});
     UI.f.pr={qty:{},pick:{}};closeModal();toast('PR '+prNo+' created');render();printPR(id);
   },
   prView(el){prViewModal(el.dataset.id)},
@@ -147,7 +151,7 @@ const ACT = {
   async saveSettings(form){
     const fd=new FormData(form);const lines=k=>(fd.get(k)||'').split('\n').map(s=>s.trim()).filter(Boolean);
     const sign={};for(const k of ['prepared','reviewed','checked','approved'])sign[k]={name:fd.get(`sign.${k}.name`)||'',title:fd.get(`sign.${k}.title`)||''};
-    await BE.saveSettings({hubName:fd.get('hubName'),companyName:fd.get('companyName'),branchName:fd.get('branchName'),costCenter:fd.get('costCenter'),prPrefix:fd.get('prPrefix'),coverMonths:+fd.get('coverMonths')||2,categories:lines('categories'),departments:lines('departments'),units:lines('units'),suppliers:lines('suppliers'),sign});
+    await BE.saveSettings({hubName:fd.get('hubName'),companyName:fd.get('companyName'),costCenter:fd.get('costCenter'),prPrefix:fd.get('prPrefix'),coverMonths:+fd.get('coverMonths')||2,categories:lines('categories'),departments:lines('departments'),units:lines('units'),suppliers:lines('suppliers'),sign});
     toast('Settings saved');
   },
   async saveCounters(form){for(const [k,v] of new FormData(form).entries())await BE.setCounter(k,Math.max(0,parseInt(v)||0));toast('Numbering saved')},
@@ -166,23 +170,32 @@ const ACT = {
      <div class="row mt"><div class="field"><label>Level</label><select name="role">${levels.map(([k,l])=>`<option value="${k}" ${k===u.role?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
      ${id?`<div class="field"><label>Status</label><select name="active"><option value="1" ${u.active!==false?'selected':''}>Active</option><option value="0" ${u.active===false?'selected':''}>Disabled</option></select></div>`:''}</div>
      ${id?'':`<div class="row mt"><div class="field"><label>Password * (min 6)</label><input name="password" type="password" required minlength="6" autocomplete="new-password"></div><div class="field"><label>Confirm password *</label><input name="password2" type="password" required autocomplete="new-password"></div></div>`}
+     <h3 class="mt">Branch access</h3><div class="row">${isMainAdmin()?`<label class="chk" style="padding:0"><input type="checkbox" name="allBr" ${!id||u.allBranches!==false?'checked':''}> All branches (main admin / company-wide)</label>`:''}</div>
+     <div class="row" style="gap:10px;margin-top:6px">${myBrs().map(c=>`<label class="chk" style="padding:0"><input type="checkbox" name="br_${c}" ${(u.branches||[]).includes(c)||(!isMainAdmin()&&myBrs().length===1)?'checked':''}> ${esc(c)} — ${esc(brName(c))}</label>`).join('')}</div>
+     <p class="small muted">An Admin with all branches is a <b>main admin</b>; an Admin with selected branches is a <b>branch admin</b> who only sees and manages those branches.</p>
+     <h3 class="mt">Module access</h3><p class="small muted" style="margin-top:-6px">Applies to non-admin levels; Admin and Superadmin always manage every module. <b>Manage</b> = can do what the level's permissions allow; <b>View</b> = read-only; HR <b>Self-service</b> = own time clock, leave, payslips and 201 only.</p>
+     <div class="row">${MODULES.map(([k,l,o])=>`<div class="field"><label>${esc(l)}</label><select name="mod_${k}">${o.map(a=>`<option value="${a}" ${((u.modules||{})[k]||MOD_DEFAULT[k])===a?'selected':''}>${MOD_LABEL[a]}</option>`).join('')}</select></div>`).join('')}</div>
      <p class="small muted">Usernames: 3–30 characters, lowercase letters, numbers, dot, dash or underscore.</p>
      <div class="row mt" style="justify-content:flex-end"><button type="button" class="btn" data-act="closeModal">Cancel</button><button class="btn pri">${id?'Save changes':'Create user'}</button></div></form>`);
   },
   async userSave(form){
     const fd=new FormData(form);const id=form.dataset.id;const name=(fd.get('name')||'').trim();const role=fd.get('role');
     if(!name)throw new Error('Full name is required');if(role==='superadmin'||!(role==='admin'||DB.roles[role]))throw new Error('Pick a valid level');
-    if(id){await BE.updateUser(id,{name,role,active:fd.get('active')==='1'});closeModal();return toast('User updated')}
+    const modules={};MODULES.forEach(([k])=>modules[k]=fd.get('mod_'+k)||MOD_DEFAULT[k]);
+    const allBranches=isMainAdmin()&&!!fd.get('allBr');const branches=allBranches?[]:myBrs().filter(c=>fd.get('br_'+c));
+    if(!allBranches&&!branches.length)throw new Error('Choose at least one branch (or All branches)');
+    if(id&&!canManageUser(DB.users[id]))throw new Error('Only a main admin can change this user');
+    if(id){await BE.updateUser(id,{name,role,modules,allBranches,branches,active:fd.get('active')==='1'});closeModal();return toast('User updated')}
     const username=normUser(fd.get('username'));
     if(!/^[a-z0-9._-]{3,30}$/.test(username))throw new Error('Username must be 3–30 characters: a–z, 0–9, dot, dash or underscore');
     if(username==='superadmin')throw new Error('That username is reserved');
     if(Object.values(DB.users).some(u=>u.username===username&&u.status!=='replaced'))throw new Error('Username "'+username+'" is already taken');
     const pw=fd.get('password');if(pw.length<6)throw new Error('Password must be at least 6 characters');if(pw!==fd.get('password2'))throw new Error('Passwords do not match');
-    await BE.addUser({username,name,role,password:pw});closeModal();toast('User '+username+' created');
+    await BE.addUser({username,name,role,password:pw,modules,allBranches,branches});closeModal();toast('User '+username+' created');
   },
-  userResetModal(el){const u=DB.users[el.dataset.id];openModal(`<h2>Reset password — ${esc(u.username)}</h2><form data-submit="userReset" data-id="${u.uid}"><div class="row"><div class="field"><label>New password (min 6)</label><input name="password" type="password" required minlength="6" autocomplete="new-password"></div><div class="field"><label>Confirm</label><input name="password2" type="password" required autocomplete="new-password"></div></div><p class="small muted">The user signs in with the new password right away. Tell them to change it via 🔑 Password.</p><div class="row mt" style="justify-content:flex-end"><button type="button" class="btn" data-act="closeModal">Cancel</button><button class="btn pri">Reset password</button></div></form>`)},
+  userResetModal(el){const u=DB.users[el.dataset.id];if(!canManageUser(u))throw new Error('Not allowed');openModal(`<h2>Reset password — ${esc(u.username)}</h2><form data-submit="userReset" data-id="${u.uid}"><div class="row"><div class="field"><label>New password (min 6)</label><input name="password" type="password" required minlength="6" autocomplete="new-password"></div><div class="field"><label>Confirm</label><input name="password2" type="password" required autocomplete="new-password"></div></div><p class="small muted">The user signs in with the new password right away. Tell them to change it via 🔑 Password.</p><div class="row mt" style="justify-content:flex-end"><button type="button" class="btn" data-act="closeModal">Cancel</button><button class="btn pri">Reset password</button></div></form>`)},
   async userReset(form){const fd=new FormData(form);const pw=fd.get('password');if(pw.length<6)throw new Error('Password must be at least 6 characters');if(pw!==fd.get('password2'))throw new Error('Passwords do not match');await BE.resetPassword(form.dataset.id,pw);closeModal();toast('Password reset')},
-  async userToggle(el){const u=DB.users[el.dataset.id];if(u.uid===DB.user?.uid||u.role==='superadmin')throw new Error('Not allowed');await BE.updateUser(u.uid,{active:u.active===false});toast(u.username+(u.active===false?' enabled':' disabled'))},
+  async userToggle(el){const u=DB.users[el.dataset.id];if(!canManageUser(u))throw new Error('Not allowed');await BE.updateUser(u.uid,{active:u.active===false});toast(u.username+(u.active===false?' enabled':' disabled'))},
   roleModal(el){
     const id=el.dataset.id;const r=id?DB.roles[id]:{name:'',perms:{}};
     openModal(`<h2>${id?'Edit level':'Add user level'}</h2><form data-submit="roleSave" data-id="${id||''}"><div class="field"><label>Level name *</label><input name="name" required value="${esc(r.name)}" placeholder="e.g. Custodian, Viewer, Branch Clerk"></div>
@@ -214,7 +227,7 @@ const ACT = {
     for(const [k,r] of Object.entries(d.roles||{}))if(!DB.roles[k]&&!['superadmin','admin'].includes(k))await BE.saveRole(k,r);
     closeModal();toast('Import done — '+res.join(', '));
   },
-  backup(){if(!isSuper())throw new Error('Superadmin only');download('cwrvc_hub_backup_'+today()+'.json',JSON.stringify({exportedAt:new Date().toISOString(),exportedBy:who(),project:FIREBASE_CONFIG.projectId,settings:DB.settings,counters:DB.counters,roles:DB.roles,...DB.c},null,1),'application/json')},
+  backup(){if(!isSuper())throw new Error('Superadmin only');download('cwrvc_suite_backup_'+today()+'.json',JSON.stringify({exportedAt:new Date().toISOString(),exportedBy:who(),project:FIREBASE_CONFIG.projectId,settings:DB.settings,counters:DB.counters,roles:DB.roles,...DB.c},null,1),'application/json')},
   resetLocal(){confirmBox('Reset demo data?','All data stored in this browser will be deleted.','resetLocalGo',{},true)},
   resetLocalGo(){localStorage.removeItem(LS_KEY);location.reload()}
 };

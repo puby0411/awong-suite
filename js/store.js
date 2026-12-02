@@ -1,6 +1,8 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Data store, user levels & permissions, login, Firebase / demo backends
-const COL = {items:'os_items', txns:'os_transactions', prs:'os_purchase_requests', periods:'os_periods', fa:'fa_assets', fae:'fa_events'};
+const COL = {items:'os_items', txns:'os_transactions', prs:'os_purchase_requests', periods:'os_periods', fa:'fa_assets', fae:'fa_events', emp:'hr_employees', tl:'hr_timelogs', lv:'hr_leaves', pay:'hr_payruns', loan:'hr_loans', sup:'pur_suppliers', ppr:'pur_requests', po:'pur_orders', rr:'pur_receipts', ap:'pur_invoices', app:'pur_payments', wacct:'acc_water_accounts', bill:'acc_water_bills', cust:'acc_customers', inv:'acc_invoices', col:'acc_collections', exp:'acc_expenses'};
+const COL_MOD={emp:'hr',tl:'hr',lv:'hr',pay:'hr',loan:'hr',sup:'purchasing',ppr:'purchasing',po:'purchasing',rr:'purchasing',ap:'purchasing',app:'purchasing',wacct:'accounting',bill:'accounting',cust:'accounting',inv:'accounting',col:'accounting',exp:'accounting'};
+const colOn=k=>{const m=COL_MOD[k];return !m||modAccess(m)!=='none'||(k==='app'&&modAccess('accounting')!=='none')};
 const EMPTY_C = ()=>Object.fromEntries(Object.keys(COL).map(k=>[k,{}]));
 
 /* ============================ 4) DATA STORE ============================ */
@@ -14,11 +16,17 @@ const who = ()=>DB.username||DB.user?.email||'local';
    superadmin : everything + database import/export (hardcoded account)
    admin      : everything except database import/export
    other levels (Staff + any you add in Users & Levels) : the permissions ticked below */
-const PERMS = [['receive','Supplies: receive deliveries (DR)'],['issue','Supplies: issue / MRIS'],['count','Supplies: physical count & adjustments'],['pr','Supplies: create purchase requests'],['items','Supplies: manage item master'],['void','Supplies: void transactions / cancel PR'],['close','Supplies: month-end closing'],['fa_manage','Assets: add & edit'],['fa_move','Assets: transfer, verify & change status'],['settings','Edit settings (all modules)']];
+/* Module access per user: none / view / manage (HR also: self = employee self-service only). Admins always manage. */
+const MODULES=[['supplies','Office Supplies Inventory',['none','view','manage']],['assets','Asset Inventory Management',['none','view','manage']],['hr','HR System',['none','self','view','manage']],['purchasing','Purchasing',['none','view','manage']],['accounting','Accounting System',['none','view','manage']]];
+const MOD_DEFAULT={supplies:'manage',assets:'manage',hr:'none',purchasing:'none',accounting:'none'};
+const MOD_LABEL={none:'No access',self:'Self-service only',view:'View only',manage:'Manage'};
+const PERM_MOD={receive:'supplies',issue:'supplies',count:'supplies',pr:'supplies',items:'supplies',void:'supplies',close:'supplies',fa_manage:'assets',fa_move:'assets',hr_201:'hr',hr_time:'hr',hr_leave:'hr',hr_payroll:'hr',pur_request:'purchasing',pur_approve:'purchasing',pur_po:'purchasing',pur_ap:'purchasing',acc_bill:'accounting',acc_collect:'accounting',acc_exp:'accounting',acc_approve:'accounting'};
+const PERMS = [['receive','Supplies: receive deliveries (DR)'],['issue','Supplies: issue / MRIS'],['count','Supplies: physical count & adjustments'],['pr','Supplies: create purchase requests'],['items','Supplies: manage item master'],['void','Supplies: void transactions / cancel PR'],['close','Supplies: month-end closing'],['fa_manage','Assets: add & edit'],['fa_move','Assets: transfer, verify & change status'],['hr_201','HR: manage 201 files'],['hr_time','HR: manage time logs & approve OT'],['hr_leave','HR: approve leave'],['hr_payroll','HR: payroll & salaries'],['pur_request','Purchasing: create purchase requisitions'],['pur_approve','Purchasing: approve PR / PO, award quotes'],['pur_po','Purchasing: suppliers, canvass, POs & receiving'],['pur_ap','Purchasing: supplier invoices & payments'],['acc_bill','Accounting: water accounts, readings & billing, invoices'],['acc_collect','Accounting: post collections (OR)'],['acc_exp','Accounting: record daily expenses'],['acc_approve','Accounting: cancel ORs/bills/invoices, void expenses, categories'],['settings','Edit settings (modules they manage)']];
 const DEFAULT_ROLES = {staff:{name:'Staff',perms:{receive:true,issue:true,count:true,pr:true,fa_move:true},system:true}};
 const isSuper = ()=>DB.role==='superadmin';
 const isAdmin = ()=>DB.role==='superadmin'||DB.role==='admin';
-const perm = p=>isAdmin()||!!DB.roles[DB.role]?.perms?.[p];
+const modAccess = m=>isAdmin()?'manage':((DB.modules||{})[m]||MOD_DEFAULT[m]||'none');
+const perm = p=>isAdmin()||(!!DB.roles[DB.role]?.perms?.[p]&&(!PERM_MOD[p]||modAccess(PERM_MOD[p])==='manage'));
 const roleName = r=>r==='superadmin'?'Superadmin':r==='admin'?'Admin':(DB.roles[r]?.name||r||'—');
 /* ---- Superadmin: hardcoded account, stored only as a salted SHA-256 hash ---- */
 const SUPER_SALT = 'cwrvc-hub:dda63020fe1861a6f447a10b';
@@ -33,7 +41,7 @@ const normUser = u=>(u||'').trim().toLowerCase();
 const LS_KEY='cwrvc_hub_data_v1';
 const Local = {
   async init(){
-    try{const d=JSON.parse(localStorage.getItem(LS_KEY)||'null');if(d){Object.assign(DB.c,d.c||{});DB.settings=Object.assign(structuredClone(DEFAULT_SETTINGS),d.settings||{});DB.counters=d.counters||{}}}catch(e){}
+    try{const d=JSON.parse(localStorage.getItem(LS_KEY)||'null');if(d){Object.assign(DB.c,d.c||{});DB.settings=Object.assign(structuredClone(DEFAULT_SETTINGS),d.settings||{});if(DB.settings.hubName==='CWRVC Hub')DB.settings.hubName='CWRVC Suite';DB.counters=d.counters||{}}}catch(e){}
     DB.user={email:'demo@local'};DB.role='superadmin';DB.username='superadmin';DB.userName='Demo Superadmin';DB.roles=structuredClone(DEFAULT_ROLES);DB.ready=true;emit();
   },
   persist(){try{localStorage.setItem(LS_KEY,JSON.stringify({c:DB.c,settings:DB.settings,counters:DB.counters}))}catch(e){toast('Could not save to browser storage','err')}},
@@ -72,15 +80,15 @@ const Fire = {
     if(!snap.exists()&&u==='superadmin'){await F.setDoc(ref,{uid:'superadmin',username:'superadmin',name:'Super Admin',role:'superadmin',active:true,status:'active',createdAt:Date.now(),createdBy:'system'});snap=await F.getDoc(ref)}
     const p=snap.data();if(!p||p.active===false||p.status!=='active')throw new Error('This account has been disabled. Please contact an administrator.');
     this.unsubs.forEach(f=>f());this.unsubs=[];
-    Object.assign(DB,{user:{uid:u,email:u},role:p.role,username:u,userName:p.name||u,blocked:null});
+    Object.assign(DB,{user:{uid:u,email:u},role:p.role,username:u,userName:p.name||u,modules:p.modules||{},ubr:{all:p.allBranches!==false,list:p.branches||[]},blocked:null});
     try{localStorage.setItem(SESSION_KEY,JSON.stringify({u,at:Date.now()}))}catch(e){}
     if(u==='superadmin'){const r=await F.getDoc(F.doc(db,'app_roles','staff'));if(!r.exists())await F.setDoc(F.doc(db,'app_roles','staff'),DEFAULT_ROLES.staff)}
     const err=name=>e=>toast('Load error ('+name+'): '+e.message,'err');
-    for(const [k,name] of Object.entries(COL))this.unsubs.push(F.onSnapshot(F.collection(db,name),snap=>{const o={};snap.forEach(d=>o[d.id]={...d.data(),id:d.id});DB.c[k]=o;emit()},err(name)));
-    this.unsubs.push(F.onSnapshot(F.doc(db,'os_settings','main'),s=>{DB.settings=Object.assign(structuredClone(DEFAULT_SETTINGS),s.exists()?s.data():{});emit()},err('settings')));
+    for(const [k,name] of Object.entries(COL)){if(!colOn(k))continue;let q=F.collection(db,name);if(k==='tl')q=F.query(q,F.where('date','>=',addDays(today(),-(+(DB.settings.hr?.logDays)||150))));this.unsubs.push(F.onSnapshot(q,snap=>{const o={};snap.forEach(d=>o[d.id]={...d.data(),id:d.id});DB.c[k]=o;emit()},err(name)))}
+    this.unsubs.push(F.onSnapshot(F.doc(db,'os_settings','main'),s=>{DB.settings=Object.assign(structuredClone(DEFAULT_SETTINGS),s.exists()?s.data():{});if(DB.settings.hubName==='CWRVC Hub')DB.settings.hubName='CWRVC Suite';emit()},err('settings')));
     this.unsubs.push(F.onSnapshot(F.collection(db,'os_counters'),snap=>{const o={};snap.forEach(d=>o[d.id]=d.data().value);DB.counters=o;emit()},err('counters')));
     this.unsubs.push(F.onSnapshot(F.collection(db,'app_roles'),snap=>{const o=structuredClone(DEFAULT_ROLES);snap.forEach(d=>o[d.id]={...d.data(),id:d.id});DB.roles=o;emit()},err('levels')));
-    this.unsubs.push(F.onSnapshot(ref,s=>{const d=s.data();if(!d||d.active===false||d.status!=='active'){toast('Your account was changed by an administrator — please sign in again','err');this.logout();return}if(d.role!==DB.role||d.name!==DB.userName){DB.role=d.role;DB.userName=d.name||u;emit()}}));
+    this.unsubs.push(F.onSnapshot(ref,s=>{const d=s.data();if(!d||d.active===false||d.status!=='active'){toast('Your account was changed by an administrator — please sign in again','err');this.logout();return}if(d.role!==DB.role||d.name!==DB.userName||JSON.stringify(d.modules||{})!==JSON.stringify(DB.modules||{})||JSON.stringify([d.allBranches!==false,d.branches||[]])!==JSON.stringify([DB.ubr?.all,DB.ubr?.list||[]])){const reload=Object.keys(MOD_DEFAULT).some(m=>(modAccess(m)==='none')!==(((d.modules||{})[m]||MOD_DEFAULT[m])==='none'));DB.role=d.role;DB.userName=d.name||u;DB.modules=d.modules||{};DB.ubr={all:d.allBranches!==false,list:d.branches||[]};_cache={};if(reload&&!isAdmin()){this.start(u);return}emit()}}));
     if(isAdmin())this.unsubs.push(F.onSnapshot(F.collection(db,'users'),snap=>{const o={};snap.forEach(d=>{const x=d.data();delete x.passHash;delete x.salt;o[d.id]={...x,id:d.id,uid:d.id}});DB.users=o;emit()},err('users')));
     DB.ready=true;emit();
   },
@@ -106,11 +114,11 @@ const Fire = {
   },
   async logout(){this.clear();DB.ready=true;emit()},
   // ---- user management (admins) ----
-  async addUser({username,name,role,password}){
+  async addUser({username,name,role,password,modules,allBranches,branches}){
     const {F,db}=this.m;const u=normUser(username);const ref=F.doc(db,'users',u);
     if((await F.getDoc(ref)).exists())throw new Error('Username "'+u+'" is already taken');
     const salt=newSalt();
-    await F.setDoc(ref,{uid:u,username:u,name,role,active:true,status:'active',salt,passHash:await passHash(salt,u,password),createdAt:Date.now(),createdBy:who()});
+    await F.setDoc(ref,{uid:u,username:u,name,role,modules:modules||{},allBranches:allBranches!==false,branches:branches||[],active:true,status:'active',salt,passHash:await passHash(salt,u,password),createdAt:Date.now(),createdBy:who()});
   },
   async updateUser(uid,patch){const {F,db}=this.m;await F.updateDoc(F.doc(db,'users',uid),{...patch,updatedAt:Date.now(),updatedBy:who()})},
   async resetPassword(uid,password){const salt=newSalt();await this.updateUser(uid,{salt,passHash:await passHash(salt,uid,password),passwordResetAt:Date.now(),passwordResetBy:who()})},

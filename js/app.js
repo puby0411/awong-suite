@@ -1,4 +1,4 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Events, router and page rendering — loads last
 /* ====================== 11) EVENTS, ROUTER, RENDER ====================== */
 async function runAct(name,el,e){
@@ -38,10 +38,14 @@ function render(){
   if(FIREBASE_ON&&!DB.user){app.innerHTML=viewLogin()+COPY;return}
   if(DB.blocked){app.innerHTML=`<div class="card login"><h2>No access</h2><p>${esc(DB.blocked)}</p><button class="btn pri" data-act="logout">Sign out</button></div>`;return}
   const r=route();let body,crumbs='';
-  if(r.sys==='supplies'){body=viewSupplies(r);crumbs='<a href="#/">Dashboard</a> / Office Supplies Inventory'}
-  else if(r.sys==='assets'){body=viewAssets(r);crumbs='<a href="#/">Dashboard</a> / Asset Inventory Management'}
+  const noMod=m=>'<div class="card empty"><h2>No access</h2><p>You do not have access to this module. Ask an Admin.</p></div>';
+  if(r.sys==='supplies'){body=modAccess('supplies')==='none'?noMod():viewSupplies(r);crumbs='<a href="#/">Dashboard</a> / Office Supplies Inventory'}
+  else if(r.sys==='assets'){body=modAccess('assets')==='none'?noMod():viewAssets(r);crumbs='<a href="#/">Dashboard</a> / Asset Inventory Management'}
+  else if(r.sys==='admin'&&r.page==='branches'){body=viewBranches();crumbs='<a href="#/">Dashboard</a> / Branch Management'}
   else if(r.sys==='admin'){body=viewUsers();crumbs='<a href="#/">Dashboard</a> / Users & Levels'}
-  else if(r.sys==='hr'||r.sys==='finance'){body=viewSoon(r.sys);crumbs=`<a href="#/">Dashboard</a> / ${r.sys==='hr'?'HR System':'Finance System'}`}
+  else if(r.sys==='hr'){body=viewHR(r);crumbs='<a href="#/">Dashboard</a> / HR System'}
+  else if(r.sys==='purchasing'){body=modAccess('purchasing')==='none'?noMod():viewPurchasing(r);crumbs='<a href="#/">Dashboard</a> / Purchasing'}
+  else if(r.sys==='accounting'||r.sys==='finance'){body=modAccess('accounting')==='none'?noMod():viewAccounting(r);crumbs='<a href="#/">Dashboard</a> / Accounting System'}
   else body=viewHome();
   const sx=window.scrollX,sy=window.scrollY;
   app.innerHTML=topbar(crumbs)+(FIREBASE_ON?'':'<div class="banner">⚠ Demo mode — data is saved in this browser only. Paste your Firebase config at the top of this file to go live (see FIREBASE_SETUP.md).</div>')+`<div class="page">${body}</div>`+COPY;

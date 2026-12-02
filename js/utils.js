@@ -1,4 +1,4 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Formatting, dates and small helpers
 /* ============================ 3) UTILITIES ============================ */
 const $ = (s,el=document)=>el.querySelector(s);

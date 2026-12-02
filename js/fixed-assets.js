@@ -1,4 +1,4 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Asset Inventory Management module
 /* ===================== ASSET INVENTORY MANAGEMENT =====================
    Straight-line depreciation, same formula as the Excel register:
@@ -7,10 +7,10 @@
    ===================================================================== */
 const FA_CONDITIONS=['Good','Fair','Needs Repair','Unserviceable','For Verification'];
 const FA_STATUSES=['In Use','Spare','Under Repair','For Disposal','Disposed','Missing','Transferred'];
-const faCfg=()=>({...DEFAULT_SETTINGS.fa,...(DB.settings.fa||{})});
-const branchName=c=>(faCfg().branches.find(b=>b[0]===c)||[c,c])[1];
+const faCfg=()=>({...DEFAULT_SETTINGS.fa,...(DB.settings.fa||{}),branches:BR().map(b=>[b.code,b.name])});
+const branchName=c=>brName(c);
 const faCat=n=>faCfg().categories.find(c=>c.name===n);
-const assets=()=>memo('fa',()=>list('fa').sort((a,b)=>(a.tag||'').localeCompare(b.tag||'')));
+const assets=()=>memo('fa',()=>list('fa').filter(a=>inView(a.branch)).sort((a,b)=>(a.tag||'').localeCompare(b.tag||'')));
 const faActive=()=>assets().filter(a=>a.status!=='Disposed');
 function dep(a,asOf){
   asOf=asOf||today();const cost=+a.cost||0,lifeM=(+a.life||0)*12;let end=asOf;
@@ -26,7 +26,7 @@ const statBadge=s=>`<span class="badge ${s==='In Use'?'b-ok':['Missing','Dispose
 const verifyDue=a=>a.status!=='Disposed'&&(!a.lastVerified||daysBetween(a.lastVerified,today())>365);
 async function faEvent(assetId,tag,type,details,date){await BE.set('fae',uid(),{assetId,tag,type,details,date:date||today(),createdAt:Date.now(),by:who()})}
 function faFiltered(){const f=UI.f.fa;return assets().filter(a=>(!f.branch||a.branch===f.branch)&&(!f.cat||a.category===f.cat)&&(!f.status||a.status===f.status)&&(!f.cond||a.condition===f.cond))}
-const branchOpts=(sel,blank)=>(blank!==undefined?`<option value="">${esc(blank)}</option>`:'')+faCfg().branches.map(([c,n])=>`<option value="${esc(c)}" ${c===sel?'selected':''}>${esc(c)} — ${esc(n)}</option>`).join('');
+const branchOpts=(sel,blank)=>(blank!==undefined?`<option value="">${esc(blank)}</option>`:'')+faCfg().branches.filter(([c])=>viewBrs().includes(c)&&(brActive().some(b=>b.code===c)||c===sel)).map(([c,n])=>`<option value="${esc(c)}" ${c===sel?'selected':''}>${esc(c)} — ${esc(n)}</option>`).join('');
 
 const FA_NAV=[['overview','📊','Overview'],['register','🗂️','Asset Register'],['new','➕','Add Asset'],['__','','Monitoring'],['verify','✅','Physical Verification'],['reports','📑','Depreciation & Reports'],['history','🕘','Activity Log'],['__','','Admin'],['settings','⚙️','Asset Settings']];
 function viewAssets(r){
@@ -84,7 +84,7 @@ function faDetail(r){
   <div class="card mt"><h3>History</h3>${ev.length?`<table><thead><tr><th>Date</th><th>Activity</th><th>Details</th><th>By</th></tr></thead><tbody>${ev.map(e=>`<tr><td>${fmtDate(e.date)}</td><td><span class="badge b-brand">${esc(e.type)}</span></td><td>${esc(e.details)}</td><td class="small muted">${esc(e.by)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No activity recorded yet.</p>'}</div>`;
 }
 function faForm(r){
-  const id=r.page==='edit'?r.arg:'';const a=id?DB.c.fa[id]:{branch:faCfg().branches[0]?.[0],category:'',condition:'Good',status:'In Use',dateAcquired:today()};
+  const id=r.page==='edit'?r.arg:'';const a=id?DB.c.fa[id]:{branch:singleBr()||viewBrs()[0],category:'',condition:'Good',status:'In Use',dateAcquired:today()};
   if(id&&!a)return '<div class="card empty">Asset not found.</div>';
   if(!perm('fa_manage'))return '<div class="card empty">Your level cannot add or edit assets.</div>';
   const locs=[...new Set(list('fa').map(x=>x.location).filter(Boolean))].sort(),sups=[...new Set(list('fa').map(x=>x.supplier).filter(Boolean))].sort(),custs=[...new Set(list('fa').map(x=>x.custodian).filter(Boolean))].sort();
@@ -128,7 +128,7 @@ function faReports(){
    <button class="btn" data-act="faRepExport">⬇ Export Excel (summary + full register)</button><button class="btn" data-act="faRepPrint">🖨 Print</button></div>
   <div class="tbl-wrap"><table id="faRepTbl"><thead><tr><th>${f.group==='category'?'Category':f.group==='branch'?'Branch':'Branch · Category'}</th><th class="n">Assets</th><th class="n">Acquisition cost</th><th class="n">Monthly depreciation</th><th class="n">Accumulated depreciation</th><th class="n">Net book value</th></tr></thead><tbody>
   ${rows.map(x=>`<tr><td>${esc(f.group==='branch'?x.k+' — '+branchName(x.k):x.k)}</td><td class="n">${x.n}</td><td class="n">${peso(x.cost)}</td><td class="n">${peso(x.monthly)}</td><td class="n">${peso(x.acc)}</td><td class="n">${peso(x.nbv)}</td></tr>`).join('')}
-  <tr class="tot"><td>Total</td><td class="n">${T.n}</td><td class="n">${peso(T.cost)}</td><td class="n">${peso(T.monthly)}</td><td class="n">${peso(T.acc)}</td><td class="n">${peso(T.nbv)}</td></tr></tbody></table></div>`;
+  <tr class="tot"><td>Total</td><td class="n">${T.n}</td><td class="n">${peso(T.cost)}</td><td class="n">${peso(T.monthly)}</td><td class="n">${peso(T.acc)}</td><td class="n">${peso(T.nbv)}</td></tr></tbody></table></div>${faPeriodSection()}`;
 }
 function faHistory(){
   const f=UI.f.fah;let ev=list('fae');if(f.type)ev=ev.filter(e=>e.type===f.type);ev.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
@@ -142,7 +142,7 @@ function faSettings(){
   const c=faCfg(),a=perm('settings'),dis=a?'':'disabled';
   return `${head('Asset Settings',a?'':'View only — your level cannot change settings.')}
   <form class="card" data-submit="faSettingsSave"><div class="row"><div class="field" style="flex:0 1 220px"><label>Tag prefix</label><input name="tagPrefix" value="${esc(c.tagPrefix)}" ${dis}></div></div>
-   <div class="row mt" style="align-items:flex-start"><div class="field"><label>Branches — one per line: <b>CODE | Name</b></label><textarea name="branches" rows="10" ${dis}>${esc(c.branches.map(b=>b.join(' | ')).join('\n'))}</textarea></div>
+   <div class="row mt" style="align-items:flex-start"><div class="field"><label>Branches</label><p class="small">Branches are maintained in <a href="#/admin/branches">Branch Management</a>.</p></div>
    <div class="field" style="flex:1.6"><label>Categories — one per line: <b>Name | TAG CODE | useful life (years)</b></label><textarea name="categories" rows="10" ${dis}>${esc(c.categories.map(x=>[x.name,x.code,x.life].join(' | ')).join('\n'))}</textarea></div></div>
    <p class="small muted">Changing a category's useful life here only sets the default for new assets. Existing assets keep their own useful life (edit an asset to change it).</p>
    ${a?'<div class="row mt" style="justify-content:flex-end"><button class="btn pri">Save asset settings</button></div>':''}</form>`;
@@ -197,8 +197,8 @@ const FA_ACT={
    xlsxExport('Fixed_Asset_Depreciation_'+f.asOf,[{name:'Summary',aoa:[[DB.settings.companyName],['FIXED ASSET DEPRECIATION SUMMARY — as of '+longDate(f.asOf)],[],...sum],cols:[{wch:44},{wch:8},{wch:18},{wch:16},{wch:18},{wch:18}]},{name:'Register',aoa:faRegisterAOA(arr,f.asOf),cols:faCols}])},
   faRepPrint(){printDoc(pHead('FIXED ASSET DEPRECIATION SUMMARY','As of '+longDate(UI.f.far.asOf))+$('#faRepTbl').outerHTML+stdSigns(),true)},
   async faSettingsSave(form){const fd=new FormData(form);const L=k=>(fd.get(k)||'').split('\n').map(s=>s.split('|').map(x=>x.trim())).filter(x=>x[0]);
-   const branches=L('branches').map(([c,n])=>[c.toUpperCase(),n||c]);const categories=L('categories').map(([n,c,l])=>({name:n,code:(c||n.slice(0,4)).toUpperCase().replace(/[^A-Z0-9]/g,''),life:+l||5}));
-   if(!branches.length||!categories.length)throw new Error('Keep at least one branch and one category');await BE.saveSettings({fa:{tagPrefix:fd.get('tagPrefix').trim()||'FA',branches,categories}});toast('Asset settings saved')}
+   const categories=L('categories').map(([n,c,l])=>({name:n,code:(c||n.slice(0,4)).toUpperCase().replace(/[^A-Z0-9]/g,''),life:+l||5}));
+   if(!categories.length)throw new Error('Keep at least one category');await BE.saveSettings({fa:{tagPrefix:fd.get('tagPrefix').trim()||'FA',categories}});toast('Asset settings saved')}
 };
 const faCols=[{wch:26},{wch:50},{wch:30},{wch:7},{wch:24},{wch:14},{wch:14},{wch:18},{wch:12},{wch:16},{wch:7},{wch:9},{wch:14},{wch:16},{wch:16},{wch:16},{wch:14},{wch:13},{wch:12},{wch:30}];
 function faRegisterAOA(arr,asOf){

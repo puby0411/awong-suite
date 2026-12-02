@@ -1,4 +1,4 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Office Supplies: ledger, weighted-average costing, reorder logic, monthly report
 /* ======================= 5) INVENTORY ENGINE =======================
    Ending = Beginning + DR (deliveries) − MRIS (withdrawals) ± ADJ
@@ -8,7 +8,7 @@
 const catIdx = c=>{const i=DB.settings.categories.indexOf(c);return i<0?99:i};
 const items = ()=>memo('items',()=>list('items').sort((a,b)=>catIdx(a.category)-catIdx(b.category)||a.name.localeCompare(b.name)));
 const activeItems = ()=>items().filter(i=>i.active!==false);
-const txnsSorted = ()=>memo('txns',()=>list('txns').filter(t=>!t.voided).sort((a,b)=>a.date.localeCompare(b.date)||(TYPE_ORDER[a.type]-TYPE_ORDER[b.type])||((a.createdAt||0)-(b.createdAt||0))));
+const txnsSorted = ()=>memo('txns',()=>list('txns').filter(t=>!t.voided&&inView(t.branch)).sort((a,b)=>a.date.localeCompare(b.date)||(TYPE_ORDER[a.type]-TYPE_ORDER[b.type])||((a.createdAt||0)-(b.createdAt||0))));
 const isClosed = date=>DB.c.periods[(date||'').slice(0,7)]?.closed===true;
 
 function ledger(){return memo('ledger',()=>{
@@ -51,7 +51,7 @@ function prState(pr){
   for(const ln of pr.lines){const r=rec[ln.itemId]||0;if(r>0)any=true;if(r<ln.qty)all=false}
   return all?'Completed':any?'Partial':'Open';
 }
-function onOrder(id){return (memo('onorder',()=>{const o={};for(const pr of list('prs')){const st=prState(pr);if(st!=='Open'&&st!=='Partial')continue;const rec=prReceived(pr);for(const ln of pr.lines)o[ln.itemId]=(o[ln.itemId]||0)+Math.max(0,ln.qty-(rec[ln.itemId]||0))}return o}))[id]||0}
+function onOrder(id){return (memo('onorder',()=>{const o={};for(const pr of list('prs')){if(!inView(pr.branch))continue;const st=prState(pr);if(st!=='Open'&&st!=='Partial')continue;const rec=prReceived(pr);for(const ln of pr.lines)o[ln.itemId]=(o[ln.itemId]||0)+Math.max(0,ln.qty-(rec[ln.itemId]||0))}return o}))[id]||0}
 function stockInfo(it){
   const s=stockOf(it.id),use=usage(it.id);
   const rl=it.reorderLevel!=null&&it.reorderLevel!==''?+it.reorderLevel:(use?Math.ceil(use*0.5):0);

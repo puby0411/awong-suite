@@ -1,4 +1,4 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Office Supplies Inventory screens
 const NAV=[['overview','📊','Overview'],['items','🗂️','Item Master'],['__','','Transactions'],['receive','📥','Receive (DR)'],['issue','📤','Issue (MRIS)'],['count','🧮','Physical Count'],['transactions','🧾','Transaction Log'],['__','','Monitoring'],['stockcard','📇','Stock Card'],['reports','📑','Reports'],['pr','🛒','Reorder & PR'],['__','','Admin'],['settings','⚙️','Settings']];
 function viewSupplies(r){
@@ -21,10 +21,10 @@ function pgOverview(){
   const val=infos.reduce((a,x)=>a+x.value,0);
   const out=infos.filter(x=>x.status==='Out'),low=infos.filter(x=>x.status==='Low');
   const cats=DB.settings.categories.map(c=>{const a=infos.filter(x=>x.it.category===c);return {c,n:a.length,v:a.reduce((s,x)=>s+x.value,0),att:a.filter(x=>x.status!=='OK').length}}).filter(x=>x.n);
-  const recent=list('txns').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,8);
+  const recent=list('txns').filter(t=>inView(t.branch)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,8);
   const top=monthReport(ym).rows.filter(r=>r.isQ>0).sort((a,b)=>b.isA-a.isA).slice(0,8);
   const attn=[...low,...out].slice(0,12);
-  return `${head('Office Supplies Inventory',esc(DB.settings.branchName)+' · '+monthLabel(ym),(perm('receive')?'<a class="btn" href="#/supplies/receive">📥 Receive (DR)</a>':'')+(perm('issue')?'<a class="btn pri" href="#/supplies/issue">📤 Issue (MRIS)</a>':''))}
+  return `${head('Office Supplies Inventory',esc(curBrLabel())+' · '+monthLabel(ym),(perm('receive')?'<a class="btn" href="#/supplies/receive">📥 Receive (DR)</a>':'')+(perm('issue')?'<a class="btn pri" href="#/supplies/issue">📤 Issue (MRIS)</a>':''))}
   ${FORMULA}
   <div class="grid g4">
    <div class="card kpi"><div class="l">Total stock value</div><div class="v">${peso(val)}</div></div>
@@ -75,10 +75,10 @@ function itemModal(id){
 
 // ---------- Receive (DR) ----------
 function linesTotal(f){return f.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.unitCost||0),0)}
-function pgReceive(){
-  const f=UI.f.dr;const openPRs=list('prs').filter(p=>['Open','Partial'].includes(prState(p))).sort((a,b)=>b.date.localeCompare(a.date));
-  const suppliers=[...new Set([...DB.settings.suppliers,...list('txns').filter(t=>t.type==='DR'&&t.supplier).map(t=>t.supplier)])].sort();
-  const recent=list('txns').filter(t=>t.type==='DR').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,6);
+function pgReceive(){if(!singleBr())return head('Receive Deliveries (DR)','')+brNeed();
+  const f=UI.f.dr;const openPRs=list('prs').filter(p=>inView(p.branch)&&['Open','Partial'].includes(prState(p))).sort((a,b)=>b.date.localeCompare(a.date));
+  const suppliers=[...new Set([...DB.settings.suppliers,...list('txns').filter(t=>inView(t.branch)).filter(t=>t.type==='DR'&&t.supplier).map(t=>t.supplier)])].sort();
+  const recent=list('txns').filter(t=>inView(t.branch)).filter(t=>t.type==='DR').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,6);
   return `${head('Receive Deliveries (DR)','Each delivered line is added (+) to stock and updates the weighted-average cost.')}${perm('receive')?'':ro()}
   <div class="card">
    <div class="row">
@@ -104,9 +104,9 @@ function txMiniTable(arr){
 }
 
 // ---------- Issue (MRIS) ----------
-function pgIssue(){
+function pgIssue(){if(!singleBr())return head('Issue / Withdrawal (MRIS)','')+brNeed();
   const f=UI.f.mris;
-  const recent=list('txns').filter(t=>t.type==='MRIS').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,6);
+  const recent=list('txns').filter(t=>inView(t.branch)).filter(t=>t.type==='MRIS').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,6);
   const year=(f.date||today()).slice(0,4);const nextNo=`MRIS-${year}-${String((DB.counters['MRIS-'+year]||0)+1).padStart(4,'0')}`;
   let total=0;
   const rows=f.lines.map((l,i)=>{const it=DB.c.items[l.itemId];const s=stockOf(l.itemId);const amt=(+l.qty||0)*s.avg;total+=amt;const over=(+l.qty||0)>s.qty;
@@ -130,7 +130,7 @@ function pgIssue(){
 }
 
 // ---------- Physical count ----------
-function pgCount(){
+function pgCount(){if(!singleBr())return head('Physical Count','')+brNeed();
   const f=UI.f.count;const arr=activeItems().filter(i=>!f.category||i.category===f.category);
   let lastCat=null;
   const rows=arr.map(it=>{const s=stockOf(it.id);const c=f.counts[it.id];const v=(c===''||c==null)?null:(+c-s.qty);let sec='';if(it.category!==lastCat){lastCat=it.category;sec=`<tr class="sec"><td colspan="7">${esc(it.category)}</td></tr>`}
@@ -223,9 +223,10 @@ function delivData(ym){
   return {g:Object.entries(g).sort((a,b)=>b[1].a-a[1].a),lines};
 }
 function pgReports(r){
+  if(['period','pdept'].includes(r.arg))return supPeriod(r.arg);
   const sub=r.arg||'inventory';const f=UI.f.rep;const months=monthsAvailable();if(!months.includes(f.ym))f.ym=months[0];
   const closed=DB.c.periods[f.ym]?.closed;
-  const tabs=`<div class="tabs">${[['inventory','Monthly Inventory'],['dept','Consumption by Department'],['deliveries','Deliveries']].map(([k,l])=>`<a href="#/supplies/reports/${k}" class="${sub===k?'on':''}">${l}</a>`).join('')}</div>`;
+  const tabs=`<div class="tabs">${SUP_REP_TABS.map(([k,l])=>`<a href="#/supplies/reports/${k}" class="${sub===k?'on':''}">${l}</a>`).join('')}</div>`;
   const tb=`<div class="toolbar"><div class="field"><label>Month</label><select data-bind="rep.ym" data-rr>${months.map(m=>`<option value="${m}" ${m===f.ym?'selected':''}>${monthLabel(m)}${DB.c.periods[m]?.closed?' (closed)':''}</option>`).join('')}</select></div>
    ${sub==='inventory'?`<div class="field"><label>Category</label><select data-bind="rep.category" data-rr>${opts(DB.settings.categories,f.category,'All categories')}</select></div><label class="chk"><input type="checkbox" data-bind="rep.hideZero" data-rr ${f.hideZero?'checked':''}> Hide zero rows</label><label class="chk"><input type="checkbox" data-bind="rep.daily" data-rr ${f.daily?'checked':''}> Show daily issue columns</label>`:''}
    <span class="spacer"></span><button class="btn" data-act="repExport" data-sub="${sub}">⬇ Export Excel</button><button class="btn" data-act="repPrint" data-sub="${sub}">🖨 Print</button></div>`;
@@ -245,7 +246,7 @@ function pgPR(){
   const P=UI.f.pr;
   const sug=activeItems().map(i=>({it:i,...stockInfo(i)})).filter(x=>x.status!=='OK'||x.suggest>0).sort((a,b)=>(a.status==='Out'?0:a.status==='Low'?1:2)-(b.status==='Out'?0:b.status==='Low'?1:2)||catIdx(a.it.category)-catIdx(b.it.category));
   sug.forEach(x=>{if(P.qty[x.it.id]===undefined)P.qty[x.it.id]=x.suggest||''});
-  const prs=list('prs').sort((a,b)=>b.date.localeCompare(a.date)||(b.createdAt||0)-(a.createdAt||0));
+  const prs=list('prs').filter(p=>inView(p.branch)).sort((a,b)=>b.date.localeCompare(a.date)||(b.createdAt||0)-(a.createdAt||0));
   const est=x=>(+P.qty[x.it.id]||0)*(x.lastCost||x.avg||0);
   return `${head('Reorder & Purchase Requests','Suggested order = target level − on hand − already on order. Target = Max level, or average monthly use × '+DB.settings.coverMonths+' months.')}
   <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Reorder suggestions (${sug.length})</h3><div class="row"><button class="btn sm" data-act="prPickAll">Select all with qty</button><button class="btn pri" data-act="prCreate" ${perm('pr')?'':'disabled'}>Create PR from selected</button></div></div>
@@ -275,8 +276,8 @@ function pgSettings(){
   const sg=(k,label)=>`<div class="field"><label>${label}</label><input name="sign.${k}.name" value="${esc(S.sign?.[k]?.name)}" ${dis} placeholder="Name"><input name="sign.${k}.title" value="${esc(S.sign?.[k]?.title)}" ${dis} placeholder="Position" style="margin-top:4px"></div>`;
   return `${head('Settings',a?'':'View only — your level cannot change settings.')}
   <form data-submit="saveSettings" class="card"><h3>General</h3>
-   <div class="row"><div class="field"><label>Hub name</label><input name="hubName" value="${esc(S.hubName)}" ${dis}></div><div class="field" style="flex:2"><label>Company name</label><input name="companyName" value="${esc(S.companyName)}" ${dis}></div></div>
-   <div class="row mt"><div class="field"><label>Branch / office</label><input name="branchName" value="${esc(S.branchName)}" ${dis}></div><div class="field"><label>Cost center (PR)</label><input name="costCenter" value="${esc(S.costCenter)}" ${dis}></div><div class="field"><label>PR number prefix</label><input name="prPrefix" value="${esc(S.prPrefix)}" ${dis}></div><div class="field"><label>Months of stock to order (cover)</label><input name="coverMonths" type="number" min="0.5" step="0.5" value="${esc(S.coverMonths)}" ${dis}></div></div>
+   <div class="row"><div class="field"><label>Suite name</label><input name="hubName" value="${esc(S.hubName)}" ${dis}></div><div class="field" style="flex:2"><label>Company name</label><input name="companyName" value="${esc(S.companyName)}" ${dis}></div></div>
+   <div class="row mt"><div class="field"><label>Cost center (PR)</label><input name="costCenter" value="${esc(S.costCenter)}" ${dis}></div><div class="field"><label>PR number prefix</label><input name="prPrefix" value="${esc(S.prPrefix)}" ${dis}></div><div class="field"><label>Months of stock to order (cover)</label><input name="coverMonths" type="number" min="0.5" step="0.5" value="${esc(S.coverMonths)}" ${dis}></div></div>
    <h3 class="mt">Lists</h3><div class="row" style="align-items:flex-start">${ta('categories',S.categories,'Categories')}${ta('departments',S.departments,'Departments')}${ta('units',S.units,'Units')}${ta('suppliers',S.suppliers,'Suppliers')}</div>
    <h3 class="mt">Report signatories</h3><div class="row" style="align-items:flex-start">${sg('prepared','Prepared by')}${sg('reviewed','Reviewed by')}${sg('checked','Checked by')}${sg('approved','Approved by')}</div>
    ${a?'<div class="row mt" style="justify-content:flex-end"><button class="btn pri">Save settings</button></div>':''}</form>

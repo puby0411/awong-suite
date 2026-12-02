@@ -1,5 +1,5 @@
 rules_version = '2';
-// CWRVC Hub (project: awong-suite) — NO Firebase Authentication.
+// CWRVC Suite (project: awong-suite) — NO Firebase Authentication.
 // Login and user levels are checked inside the app. These rules cannot know who
 // is signed in, so they are open — but they still protect the ledger's integrity.
 service cloud.firestore {
@@ -28,6 +28,35 @@ service cloud.firestore {
     // Asset Inventory Management — assets are never deleted (dispose instead); the activity log is append-only
     match /fa_assets/{id} { allow read, create, update: if true; allow delete: if false; }
     match /fa_events/{id} { allow read, create: if true; allow update, delete: if false; }
+
+    // HR System — employees, leave and loans are never deleted (separate / cancel instead).
+    // A finalized pay run can only be reopened (status back to Draft), never deleted; drafts can be deleted.
+    match /hr_employees/{id} { allow read, create, update: if true; allow delete: if false; }
+    match /hr_timelogs/{id}  { allow read, create, update: if true; allow delete: if false; }
+    match /hr_leaves/{id}    { allow read, create, update: if true; allow delete: if false; }
+    match /hr_loans/{id}     { allow read, create, update: if true; allow delete: if false; }
+    match /hr_payruns/{id}   { allow read, create, update: if true; allow delete: if resource.data.status == 'Draft'; }
+
+    // Purchasing — nothing is deleted; documents are cancelled instead (with a reason)
+    match /pur_suppliers/{id} { allow read, create, update: if true; allow delete: if false; }
+    match /pur_requests/{id}  { allow read, create, update: if true; allow delete: if false; }
+    match /pur_orders/{id}    { allow read, create, update: if true; allow delete: if false; }
+    match /pur_receipts/{id}  { allow read, create: if true; allow update, delete: if false; }
+    match /pur_invoices/{id}  { allow read, create, update: if true; allow delete: if false; }
+    match /pur_payments/{id}  { allow read, create, update: if true; allow delete: if false; }
+
+    // Accounting — bills, ORs, invoices and expenses are cancelled / voided, never deleted
+    match /acc_water_accounts/{id} { allow read, create, update: if true; allow delete: if false; }
+    match /acc_water_bills/{id}    { allow read, create, update: if true; allow delete: if false; }
+    match /acc_customers/{id}      { allow read, create, update: if true; allow delete: if false; }
+    match /acc_invoices/{id}       { allow read, create, update: if true; allow delete: if false; }
+    match /acc_collections/{id}    { allow read, create, update: if true; allow delete: if false; }
+    match /acc_expenses/{id} {
+      allow read, create: if true;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'voidNote', 'voidedBy', 'voidedAt']);
+      allow delete: if false;
+    }
 
     // Ledger: entries can be added and voided, never edited or deleted,
     // and nothing can be posted or voided in a closed month.

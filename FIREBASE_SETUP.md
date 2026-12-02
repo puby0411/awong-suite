@@ -1,4 +1,4 @@
-# CWRVC Hub: Firebase Setup Guide
+# CWRVC Suite: Firebase Setup Guide
 
 This connects the hub (`index.html` + the `css/` and `js/` folders) to Firebase. Firebase provides the live database (Cloud Firestore) and, optionally, hosting. Sign-in is handled by the app itself. It takes about 20 minutes, and the free **Spark** plan is enough for this module.
 
@@ -14,7 +14,7 @@ This connects the hub (`index.html` + the `css/` and `js/` folders) to Firebase.
 This app doesn't use Firebase Authentication. Usernames and passwords are checked inside the app, and passwords are stored as salted hashes in the `users` collection. Skip the Authentication menu entirely.
 
 ## 3. Register the web app and paste the config
-1. Go to **Project settings (⚙) → General → Your apps → Web (</>)**, name it `CWRVC Hub`, and click **Register**.
+1. Go to **Project settings (⚙) → General → Your apps → Web (</>)**, name it `CWRVC Suite`, and click **Register**.
 2. Firebase shows a `firebaseConfig = {...}` block. Open `js/config.js` and replace the values in `FIREBASE_CONFIG`:
 
 ```js

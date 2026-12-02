@@ -1,4 +1,4 @@
-/* CWRVC Hub — © AJWONG. All rights reserved. */
+/* CWRVC Suite — © AJWONG. All rights reserved. */
 // Firebase connection — the only file you normally edit
 /* =====================================================================
    1) FIREBASE CONFIG — paste your web-app config here (see FIREBASE_SETUP.md)
